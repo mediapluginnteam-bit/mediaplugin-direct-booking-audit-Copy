@@ -889,7 +889,100 @@
         '<div style="text-align:center;margin-top:14px;"><button class="btn-back" onclick="reset()">' + esc(t("recalculate")) + '</button></div></div>';
     }
   }
+var WEB3FORMS_ACCESS_KEY = "aae339e5-5378-4e27-af46-9d2ec3fea465";
+  var lastSentAuditKey = "";
 
+  function getAnswerLabel(qIdx, optIdx) {
+    if (typeof optIdx !== "number" || typeof QUESTIONS === "undefined" || !Array.isArray(QUESTIONS) || !QUESTIONS[qIdx]) {
+      return "N/A";
+    }
+    var q = QUESTIONS[qIdx];
+    var opts = q.options || q.choices || [];
+    var chosen = opts[optIdx];
+    if (!chosen) return "Option " + (optIdx + 1);
+    if (typeof chosen === "string") return chosen;
+    return chosen.label || chosen.text || chosen.title || ("Option " + (optIdx + 1));
+  }
+
+  function buildFullAuditReportPayload(metricsObj) {
+    var lines = [
+      "MEDIAPLUGINN — DIRECT-BOOKING LEAK AUDIT (FULL REPORT)",
+      "=======================================================",
+      "Language: " + (state.lang || "EN"),
+      "Property / Hotel Name: " + (state.hotelName || "N/A"),
+      "WhatsApp / Phone: " + (state.whatsapp || "N/A"),
+      "Audit Score: " + (metricsObj && typeof metricsObj.score !== "undefined" ? metricsObj.score + "/100" : "N/A"),
+      "Estimated Monthly Leakage: " + (metricsObj && typeof metricsObj.total !== "undefined" ? gel(metricsObj.total) : "N/A"),
+      "Estimated Annual Impact: " + (metricsObj && typeof metricsObj.annual !== "undefined" ? gel(metricsObj.annual) : "N/A"),
+      "  - Platform / OTA Fees: " + (metricsObj && typeof metricsObj.otaFees !== "undefined" ? gel(metricsObj.otaFees) : "N/A"),
+      "  - Inquiry / Booking Leak: " + (metricsObj && typeof metricsObj.inqLeak !== "undefined" ? gel(metricsObj.inqLeak) : "N/A"),
+      "Rooms: " + (state.rooms || "N/A"),
+      "ADR: " + (state.adr || "N/A"),
+      "Occupancy: " + (typeof state.occupancy !== "undefined" ? state.occupancy + "%" : "N/A"),
+      "OTA Share: " + (typeof state.otaShare !== "undefined" ? state.otaShare + "%" : "N/A"),
+      "",
+      "QUIZ ANSWERS BREAKDOWN",
+      "----------------------"
+    ];
+
+    for (var q = 0; q <= 4; q++) {
+      var qTitle = (typeof QUESTIONS !== "undefined" && Array.isArray(QUESTIONS) && QUESTIONS[q] && (QUESTIONS[q].question || QUESTIONS[q].title))
+        ? (QUESTIONS[q].question || QUESTIONS[q].title)
+        : ("Question " + (q + 1));
+      lines.push((q + 1) + ". " + qTitle);
+      lines.push("   Answer: " + getAnswerLabel(q, state.answers[q]));
+    }
+
+    if (metricsObj && Array.isArray(metricsObj.leaks) && metricsObj.leaks.length > 0) {
+      lines.push("", "TOP IDENTIFIED LEAKS & FIXES", "----------------------------");
+      for (var i = 0; i < Math.min(3, metricsObj.leaks.length); i++) {
+        var leak = metricsObj.leaks[i];
+        lines.push("#" + (i + 1) + " [" + (leak.tag || "Audit") + "]");
+        if (leak.desc) lines.push("   Finding: " + leak.desc);
+        if (leak.fix) lines.push("   Recommended Fix: " + leak.fix);
+      }
+    }
+
+    return {
+      access_key: WEB3FORMS_ACCESS_KEY,
+      subject: "Direct-Booking Audit Report: " + (state.hotelName || "Hotel") + " (" + (state.lang || "EN") + ")",
+      from_name: "MEDIAPLUGINN Audit System",
+      hotel_name: state.hotelName || "",
+      whatsapp_number: state.whatsapp || "",
+      language: state.lang || "EN",
+      audit_score: metricsObj && typeof metricsObj.score !== "undefined" ? String(metricsObj.score) : "",
+      monthly_leakage: metricsObj && typeof metricsObj.total !== "undefined" ? gel(metricsObj.total) : "",
+      annual_impact: metricsObj && typeof metricsObj.annual !== "undefined" ? gel(metricsObj.annual) : "",
+      message: lines.join("\n"),
+      botcheck: false
+    };
+  }
+
+  function sendAuditEmailReport(metricsObj) {
+    var dedupeKey = [state.lang || "EN", state.hotelName, state.whatsapp, metricsObj && metricsObj.score].join("|");
+    if (dedupeKey === lastSentAuditKey) return;
+    lastSentAuditKey = dedupeKey;
+
+    var payload = buildFullAuditReportPayload(metricsObj);
+    fetch("https://api.web3forms.com/submit", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json"
+      },
+      body: JSON.stringify(payload),
+      keepalive: true
+    })
+      .then(function (res) { return res.json(); })
+      .then(function (data) {
+        if (!data || !data.success) {
+          console.warn("Web3Forms submission warning:", data);
+        }
+      })
+      .catch(function (err) {
+        console.warn("Web3Forms send error:", err);
+      });
+  }
   function pick(idx, i) {
     if (idx < 0 || idx > 4 || i < 0 || i > 3) return;
     state.answers[idx] = i;
@@ -910,7 +1003,7 @@
     render();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
-  function finish(e) {
+ function finish(e) {
     e.preventDefault();
     state.hotelName = document.getElementById("hotel_name").value.trim();
     state.whatsapp = document.getElementById("whatsapp_number").value.trim();
@@ -919,6 +1012,8 @@
       notify(t("invalidPhone"));
       return;
     }
+    var metricsObj = typeof computeMetrics === "function" ? computeMetrics() : {};
+    sendAuditEmailReport(metricsObj);
     state.step = 7;
     render();
   }
