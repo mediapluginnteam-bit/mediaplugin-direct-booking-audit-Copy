@@ -792,6 +792,8 @@
     }
 
     if (state.step === 7) {
+      window.__latestAuditMetrics = m;
+      if (state.hotelName && state.whatsapp) { sendAuditEmailReport(m); }
       var scoreClass = m.score >= 80 ? "green-num" : m.score >= 50 ? "amber-num" : "red-num";
       var meterClass = m.score >= 80 ? "meter-green" : m.score >= 50 ? "meter-amber" : "meter-red";
       var band = m.score >= 80 ? t("scoreBand")[2] : m.score >= 50 ? t("scoreBand")[1] : t("scoreBand")[0];
@@ -1003,7 +1005,7 @@ var WEB3FORMS_ACCESS_KEY = "aae339e5-5378-4e27-af46-9d2ec3fea465";
     render();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
- function finish(e) {
+function finish(e) {
     e.preventDefault();
     state.hotelName = document.getElementById("hotel_name").value.trim();
     state.whatsapp = document.getElementById("whatsapp_number").value.trim();
@@ -1012,11 +1014,11 @@ var WEB3FORMS_ACCESS_KEY = "aae339e5-5378-4e27-af46-9d2ec3fea465";
       notify(t("invalidPhone"));
       return;
     }
-    var metricsObj = typeof computeMetrics === "function" ? computeMetrics() : {};
-    sendAuditEmailReport(metricsObj);
     state.step = 7;
     render();
-  }
+    if (window.__latestAuditMetrics) {
+      sendAuditEmailReport(window.__latestAuditMetrics);
+    }
   function jump(id) {
     var el = document.getElementById(id);
     if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
